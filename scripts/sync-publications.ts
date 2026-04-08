@@ -97,6 +97,18 @@ interface EuropePMCSearchResponse {
   resultList?: { result?: EuropePMCResult[] }
 }
 
+function buildStablePdfUrl(result: EuropePMCResult): string | undefined {
+  const pmcid = result.pmcid?.trim()
+  if (pmcid) {
+    // NCBI PMC PDF endpoint is more stable than Europe PMC ?pdf=render links.
+    return `https://pmc.ncbi.nlm.nih.gov/articles/${pmcid}/pdf/`
+  }
+
+  const fullTextUrls = result.fullTextUrlList?.fullTextUrl ?? []
+  const preferred = fullTextUrls.find((u) => u.documentStyle === 'pdf' || (u.url && u.url.includes('pdf')))?.url
+  return preferred ?? fullTextUrls[0]?.url
+}
+
 async function fetchAllFromEuropePMC(authorQuery: string): Promise<EuropePMCResult[]> {
   const all: EuropePMCResult[] = []
   let cursorMark: string = '*'
@@ -160,9 +172,7 @@ function mapEuropePMCToPublication(r: EuropePMCResult): Publication {
       : new Date().getFullYear()
   const title = (r.title ?? '').trim() || 'Sin título'
   const authors = parseAuthors(r.authorString)
-  const pdfUrl = r.fullTextUrlList?.fullTextUrl?.find(
-    (u) => u.documentStyle === 'pdf' || (u.url && u.url.includes('pdf'))
-  )?.url ?? r.fullTextUrlList?.fullTextUrl?.[0]?.url
+  const pdfUrl = buildStablePdfUrl(r)
   const abstract = r.abstractText ? cleanHtmlText(r.abstractText) : undefined
   const journal =
     r.journalInfo?.journal?.title?.trim() ||
